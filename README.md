@@ -45,7 +45,7 @@ Generar tráfico: `.\.venv\Scripts\python loadgen\run.py --rps 10 --minutos 10`
 Incidente completo (Fase 3): `.\.venv\Scripts\python loadgen\run.py --minutos 9 --escenario link_caido`
 Pipeline del lake (Fase 4): `.\.venv\Scripts\python analytics\lake_pipeline.py`
 
-**Para practicar todo junto: [Práctica integral](docs/practica-integral.md).** Recorridos guiados: [Fase 2](docs/fase2-guia.md) · [Fase 3](docs/fase3-guia.md) · [Fase 4](docs/fase4-guia.md) · [Fase 6](docs/fase6-guia.md) · [Fase 7](docs/fase7-guia.md) · [Fase 8](docs/fase8-guia.md) · [Cuestionario respondido](docs/02-respuestas.md)
+**Para practicar todo junto: [Práctica integral](docs/practica-integral.md).** Recorridos guiados: [Fase 2](docs/fase2-guia.md) · [Fase 3](docs/fase3-guia.md) · [Fase 4](docs/fase4-guia.md) · [Fase 6](docs/fase6-guia.md) · [Fase 7](docs/fase7-guia.md) · [Fase 8](docs/fase8-guia.md) · [Operatoria (Fase 9)](docs/operatoria.md) · [Cuestionario respondido](docs/02-respuestas.md)
 
 ## Datos de ejemplo (a escala)
 Real: ~10M transferencias/día. Lab: ~5.000/día, x3 en días de cobro de sueldos (1 a 5 de cada mes), 30 días ≈ 175k transferencias.
@@ -64,3 +64,4 @@ Generador: [analytics/seed.py](analytics/seed.py).
 | 6 | Kubernetes con kind: pods, probes, autoscaling, rollback, consumo de recursos | ✅ |
 | 7 | Databricks (Free Edition): Auto Loader, AUTO CDC, Delta, Unity Catalog, Jobs, Genie | En curso: [guía](docs/fase7-guia.md) |
 | 8 | Banco real: multi-cuenta, SCPs, KMS, CloudTrail, mínimo privilegio, FinOps (patrones aws-samples) | [guía](docs/fase8-guia.md) |
+| 9 | Operatoria de banco: PR + CI + aprobación para prod, ADRs ([docs/adr](docs/adr/README.md)) | [guía](docs/operatoria.md) |
