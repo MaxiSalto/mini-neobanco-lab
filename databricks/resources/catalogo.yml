@@ -1,0 +1,22 @@
+# Unity Catalog: catálogo.schema.tabla. Las capas del lake son schemas.
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      comment: Copia cruda de Kafka (CDC + eventos), igual que s3://lab-lake/bronze
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      comment: Una tabla por entidad, al último estado (AUTO CDC)
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      comment: Agregados para BI (los marts de Redshift)
+
+  volumes:
+    landing:  # carpeta gobernada por Unity Catalog: acá sube los parquet analytics/subir_a_databricks.py
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze.name}
+      name: landing
+      volume_type: MANAGED

@@ -1,0 +1,13 @@
+# Fase 6: un cluster de Kubernetes local (kind = "Kubernetes in Docker"). En el banco: EKS.
+# Un solo nodo alcanza para ver pods, probes, autoscaling y rollback.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lab
+nodes:
+  - role: control-plane
+    # Los mismos puertos de siempre en tu PC: el loadgen, Swagger y las guías no cambian.
+    # En el banco, en vez de esto hay un balanceador (ALB) + API gateway (Kong) delante del cluster.
+    extraPortMappings:
+      - { containerPort: 30001, hostPort: 8001 }   # transfers
+      - { containerPort: 30002, hostPort: 8002 }   # cards
+      - { containerPort: 30003, hostPort: 8003 }   # credits

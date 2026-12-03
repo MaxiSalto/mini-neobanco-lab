@@ -1,0 +1,93 @@
+# Alertas como código (en Datadog: Monitors + SLOs, también se pueden escribir en Terraform).
+# Grafana evalúa las reglas cada 10 s y, si se cumplen durante "for", avisa al contact point (el remediador).
+#
+# Qué cuenta como FALLA TÉCNICA (reject_reason):
+#   RED_NO_DISPONIBLE  la red respondió error / no respondió          (503)
+#   TIMEOUT_RED        la red tardó más de 3 s (queda ENVIADA)         (504)
+#   CIRCUITO_ABIERTO   el circuit breaker cortó sin llamar a la red    (503)
+#   RED_DESHABILITADA  el kill switch cortó la red                     (503)
+# Los rechazos de NEGOCIO (CBU_INEXISTENTE, SOSPECHA_FRAUDE...) NO son fallas: el sistema funcionó bien.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: remediador
+    receivers:
+      - uid: remediador-webhook
+        type: webhook
+        settings:
+          url: http://remediator:8000/alertas
+
+policies:
+  - orgId: 1
+    receiver: remediador
+    group_by: [alertname, rail]
+    group_wait: 5s           # espera antes del primer aviso (agrupa alertas que llegan juntas)
+    group_interval: 30s
+    repeat_interval: 1h
+
+groups:
+  - orgId: 1
+    name: transferencias
+    folder: Lab SLO
+    interval: 10s
+    rules:
+      # 1) Una red puntual está fallando -> cortarla (kill switch) + ticket P1.
+      - uid: red-con-fallas
+        title: Red con fallas tecnicas
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # % de fallas técnicas por red. Excluye RED_DESHABILITADA: cuando la red ya está cortada, la alerta se apaga.
+              expr: >-
+                sum by (rail) (rate(transfers_total{reject_reason=~"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO"}[1m]))
+                / sum by (rail) (rate(transfers_total{reject_reason!="RED_DESHABILITADA"}[1m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.2] } }]
+        for: 30s
+        noDataState: OK
+        execErrState: OK
+        labels: { accion: kill_switch, severidad: P1 }
+        annotations:
+          summary: '{{ $labels.rail }} con fallas tecnicas: kill switch activado'
+          description: '{{ humanizePercentage $values.A.Value }} de las transferencias por {{ $labels.rail }} fallan por motivos tecnicos (umbral 20 %).'
+
+      # 2) El SLO se está quemando rápido -> ticket (alguien tiene que mirar), sin acción automática.
+      - uid: slo-burn-rate
+        title: SLO transferencias - burn rate alto
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # burn rate = % de fallas / % permitido. SLO 99,5 % -> permitido 0,5 %. Burn 14,4 = el budget de 30 días se va en ~2 días.
+              expr: >-
+                (sum(rate(transfers_total{reject_reason=~"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO|RED_DESHABILITADA"}[5m]))
+                / sum(rate(transfers_total[5m]))) / 0.005
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [14.4] } }]
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        labels: { accion: ticket, severidad: P2 }
+        annotations:
+          summary: 'SLO de transferencias: el error budget se quema rapido'
+          description: 'Burn rate {{ printf "%.1f" $values.A.Value }}x (umbral 14,4x): a este ritmo el error budget de 30 dias dura menos de 2 dias.'

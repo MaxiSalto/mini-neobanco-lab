@@ -1,0 +1,402 @@
+{
+ "uid": "lab-slo",
+ "title": "Lab - SLO Transferencias",
+ "schemaVersion": 39,
+ "version": 2,
+ "editable": true,
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "refresh": "10s",
+ "tags": [
+  "lab",
+  "slo"
+ ],
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Disponibilidad (SLI) en el rango",
+   "description": "Transferencias sin falla técnica / total. Los rechazos de negocio (CBU inexistente) cuentan como éxito.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "1 - (sum(increase(transfers_total{reject_reason=~\"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO|RED_DESHABILITADA\"}[$__range])) or vector(0)) / sum(increase(transfers_total[$__range]))",
+     "legendFormat": ""
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "decimals": 2,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0.995
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "background"
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Error budget restante (SLO 99,5 %)",
+   "description": "Cuánto margen de fallas queda. 100 % = no se gastó nada; negativo = se rompió el SLO en este rango.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "1 - ((sum(increase(transfers_total{reject_reason=~\"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO|RED_DESHABILITADA\"}[$__range])) or vector(0)) / sum(increase(transfers_total[$__range]))) / 0.005",
+     "legendFormat": ""
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0
+       },
+       {
+        "color": "green",
+        "value": 0.5
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "background"
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Latencia: % de transferencias < 1 s (SLO 95 %)",
+   "description": "SLI de latencia: proporción de pedidos POST /transfers que respondieron en menos de 1 segundo.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(increase(http_server_duration_milliseconds_bucket{job=\"transfers-svc\",http_target=\"/transfers\",le=\"1000\"}[$__range])) / sum(increase(http_server_duration_milliseconds_count{job=\"transfers-svc\",http_target=\"/transfers\"}[$__range]))",
+     "legendFormat": ""
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0.95
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "background"
+   }
+  },
+  {
+   "id": 4,
+   "type": "alertlist",
+   "title": "Alertas",
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "options": {
+    "viewMode": "list",
+    "groupMode": "default",
+    "maxItems": 10,
+    "sortOrder": 1,
+    "showInstances": true,
+    "stateFilter": {
+     "firing": true,
+     "pending": true,
+     "normal": true
+    },
+    "alertInstanceLabelFilter": "",
+    "folder": null
+   }
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Burn rate (ventana 5 min) — alerta en 14,4x",
+   "description": "1x = gastás el error budget justo en 30 días. 14,4x = se agota en ~2 días: hay que actuar.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "(sum(rate(transfers_total{reject_reason=~\"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO|RED_DESHABILITADA\"}[5m])) or vector(0)) / sum(rate(transfers_total[5m])) / 0.005",
+     "legendFormat": "burn rate"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "thresholdsStyle": {
+       "mode": "line"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 14.4
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {},
+   "interval": "10s"
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Fallas técnicas por red (%) — kill switch en 20 %",
+   "description": "La misma consulta que la alerta 'Red con fallas tecnicas'.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (rail) (rate(transfers_total{reject_reason=~\"RED_NO_DISPONIBLE|TIMEOUT_RED|CIRCUITO_ABIERTO\"}[1m])) / sum by (rail) (rate(transfers_total{reject_reason!=\"RED_DESHABILITADA\"}[1m]))",
+     "legendFormat": "{{rail}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "max": 1,
+     "custom": {
+      "thresholdsStyle": {
+       "mode": "line"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.2
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {},
+   "interval": "10s"
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Protecciones por red: circuit breaker y kill switch",
+   "description": "1 = activo. El circuit breaker reacciona en segundos (dentro del servicio); el kill switch en minutos (alerta + remediador).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "max by (rail) (rail_circuit_open)",
+     "legendFormat": "{{rail}} circuito abierto"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "min by (rail) (1 - rail_enabled)",
+     "legendFormat": "{{rail}} cortada (kill switch)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "min": 0,
+     "max": 1,
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "fillOpacity": 20
+     }
+    },
+    "overrides": []
+   },
+   "options": {},
+   "interval": "10s"
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Transferencias por segundo, por red y motivo",
+   "description": "NINGUNO = acreditada. Mirá cómo cambian los motivos durante un incidente.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 13,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (rail, reject_reason) (rate(transfers_total[1m]))",
+     "legendFormat": "{{rail}} {{reject_reason}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "interval": "10s"
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+# Bundle = todo lo de Databricks definido como código en el repo (como OpenTofu para AWS).
+#   databricks bundle validate   chequea los YAML
+#   databricks bundle deploy     crea/actualiza schemas, volume, pipeline y job en tu workspace
+#   databricks bundle run neobanco_pipeline
+bundle:
+  name: neobanco
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catálogo de Unity Catalog. Free Edition trae "workspace".
+    default: workspace
+
+targets:
+  dev:
+    default: true
+    workspace:
+      profile: neobanco  # lo crea: databricks auth login --host <url-del-workspace> --profile neobanco

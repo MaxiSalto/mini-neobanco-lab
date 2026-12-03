@@ -1,0 +1,57 @@
+# CI: corre en cada PR. Nada se mergea sin esto en verde (lo exige el ruleset de main).
+name: ci
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  infra:
+    name: OpenTofu (fmt, validate, plan)
+    runs-on: ubuntu-latest
+    services:
+      floci: # la "cuenta AWS" del CI: floci vacío. En el banco, una cuenta real con un rol de solo lectura para plan.
+        image: floci/floci:2.6.0
+        ports: ["4566:4566"]
+    defaults:
+      run:
+        working-directory: infra/tofu
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: opentofu/setup-opentofu@v2.0.2
+        with:
+          tofu_version: 1.9.0
+      - run: tofu fmt -check -recursive
+      - run: tofu init -input=false
+      - run: tofu validate
+      - name: tofu plan
+        run: |
+          tofu plan -input=false -no-color -var aws_endpoint=http://localhost:4566 | tee plan.txt
+          { echo '## tofu plan'; echo '```'; grep -E '^Plan:|will be (created|destroyed|updated)|must be replaced' plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  python:
+    name: Python (compila)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m compileall -q analytics services loadgen databricks/src
+
+  databricks:
+    name: Databricks bundle validate
+    if: vars.DATABRICKS_HABILITADO == 'true' # se activa en la Fase 10, cuando existen los secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: databricks/setup-cli@v1.29.0
+      - name: perfil neobanco (el mismo nombre que usás en tu PC)
+        run: printf '[neobanco]\nhost = %s\ntoken = %s\n' "$H" "$T" > ~/.databrickscfg
+        env:
+          H: ${{ secrets.DATABRICKS_HOST }}
+          T: ${{ secrets.DATABRICKS_TOKEN }}
+      - run: databricks bundle validate -t dev && databricks bundle validate -t prod
+        working-directory: databricks

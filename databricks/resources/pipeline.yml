@@ -1,0 +1,16 @@
+# Lakeflow Declarative Pipeline: declarás QUÉ tablas querés; Databricks resuelve el orden, el estado y lo incremental.
+resources:
+  pipelines:
+    neobanco_pipeline:
+      name: neobanco-lake
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.silver.name}
+      serverless: true  # Free Edition es solo serverless
+      configuration:    # se leen con spark.conf.get(...) en Python y ${...} en SQL
+        catalog: ${var.catalog}
+        landing: /Volumes/${var.catalog}/bronze/landing
+      libraries:
+        - file:
+            path: ../src/pipeline_neobanco.py
+        - file:
+            path: ../src/gold.sql

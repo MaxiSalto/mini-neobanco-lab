@@ -1,0 +1,120 @@
+# Lab Mini-Neobanco: la "nube" (floci), IaC (OpenTofu), microservicios y observabilidad.
+name: flujo
+
+# Configuración común a todos los microservicios.
+x-otel: &otel
+  AWS_ENDPOINT_URL: http://floci:4566
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment=lab,service.version=1.0.0
+  OTEL_LOGS_EXPORTER: otlp
+  OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+
+x-svc: &svc
+  build: ./services
+  image: flujo-services:lab
+  restart: on-failure
+  depends_on: [floci, otel-collector]
+
+services:
+  # ---------- Microservicios (capa de aplicación) ----------
+  transfers:
+    <<: *svc
+    ports: ["8001:8000"]
+    environment: { <<: *otel, SERVICE: transfers, OTEL_SERVICE_NAME: transfers-svc, RAILS_URL: "http://rails-mock:8000" }
+
+  cards:
+    <<: *svc
+    ports: ["8002:8000"]
+    environment: { <<: *otel, SERVICE: cards, OTEL_SERVICE_NAME: cards-svc }
+
+  credits:
+    <<: *svc
+    ports: ["8003:8000"]
+    environment: { <<: *otel, SERVICE: credits, OTEL_SERVICE_NAME: credits-svc }
+
+  rails-mock:                         # COELSA y Red LINK simulados (sistemas externos)
+    <<: *svc
+    ports: ["8010:8000"]
+    environment: { <<: *otel, SERVICE: rails_mock, OTEL_SERVICE_NAME: rails-mock }
+
+  # ---------- Fase 3: remediación autónoma ----------
+  remediator:                         # recibe alertas de Grafana -> ticket (formato Jira) + kill switch
+    <<: *svc
+    ports: ["8020:8000"]
+    environment: { <<: *otel, SERVICE: remediator, OTEL_SERVICE_NAME: remediator, RAILS_URL: "http://rails-mock:8000" }
+
+  # ---------- Fase 4: datos (CDC + lake) ----------
+  cdc:                                # Kafka Connect + Debezium: lee el WAL de cada base y publica los cambios en Kafka
+    image: quay.io/debezium/connect:2.7.3.Final
+    ports: ["8083:8083"]              # API REST de Kafka Connect (ver conectores: http://localhost:8083/connectors)
+    environment:
+      BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP:-sin-configurar:9092}   # lo escribe lab.ps1 en .env (el nombre del broker cambia)
+      GROUP_ID: lab-cdc
+      CONFIG_STORAGE_TOPIC: _cdc_configs
+      OFFSET_STORAGE_TOPIC: _cdc_offsets
+      STATUS_STORAGE_TOPIC: _cdc_status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      HEAP_OPTS: "-Xms256m -Xmx768m"
+    depends_on: [floci]
+
+  lake-ingestor:                      # Kafka -> S3 bronze (parquet)
+    <<: *svc
+    ports: ["8030:8000"]
+    environment: { <<: *otel, SERVICE: lake_ingestor, OTEL_SERVICE_NAME: lake-ingestor, OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: confluent_kafka }
+
+  # ---------- Observabilidad ----------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml
+    depends_on: [lgtm]
+
+  lgtm:                               # Grafana + Tempo + Prometheus + Loki en una imagen (en el banco: Datadog)
+    image: grafana/otel-lgtm:0.11.10
+    ports: ["3030:3000"]              # 3030 en tu PC (el 3000 lo usa StreamDock)
+    volumes:                          # Fase 3: alertas y dashboard como código
+      - ./grafana/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/lab.yaml
+      - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/lab.yaml
+      - ./grafana/dashboards:/otel-lgtm/lab-dashboards
+
+  # ---------- Nube emulada ----------
+  floci:
+    image: floci/floci:2.6.0          # emulador de AWS: todo lo que en el banco es "AWS" acá es floci
+    container_name: floci
+    ports:
+      - "4566:4566"                   # API de AWS (S3, RDS, Secrets Manager, Athena, ...)
+      - "7001-7010:7001-7010"         # bases RDS (una por puerto)
+      - "7100-7102:7100-7102"         # Redshift (Fase 4)
+      # Kafka (MSK) no se publica acá: floci publica el contenedor de Redpanda directo en 9300-9302.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # floci crea contenedores reales (Postgres, Redpanda...)
+    environment:
+      FLOCI_HOSTNAME: floci
+      FLOCI_SERVICES_DOCKER_NETWORK: flujo_default
+      FLOCI_SERVICES_RDS_ENDPOINT_HOST: floci       # dentro de Docker la base es floci:<puerto>; desde tu PC, localhost:<puerto>
+      FLOCI_SERVICES_RDS_PROXY_MAX_PORT: "7010"
+      FLOCI_SERVICES_REDSHIFT_ENDPOINT_HOST: floci
+      FLOCI_SERVICES_REDSHIFT_PROXY_MAX_PORT: "7102"
+      FLOCI_SERVICES_MSK_KAFKA_HOST_PORT_MAX: "9302"
+      FLOCI_SERVICES_MSK_BOOTSTRAP_HOSTNAME: localhost
+
+  # IaC: el equipo de plataforma describe la infraestructura en código y OpenTofu la crea.
+  # Uso: docker compose run --rm tofu apply
+  tofu:
+    image: ghcr.io/opentofu/opentofu:1.9.0
+    profiles: [tools]
+    working_dir: /work
+    environment:
+      TF_DATA_DIR: /tofu-data   # providers en un volumen Linux: leerlos desde la carpeta de Windows tardaba minutos
+    volumes:
+      - ./infra/tofu:/work
+      - tofu-data:/tofu-data
+    depends_on: [floci]
+
+volumes:
+  tofu-data:

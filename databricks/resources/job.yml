@@ -1,0 +1,13 @@
+# Job: corre el pipeline solo cuando llegan archivos nuevos al volume (en vez de un cron fijo).
+resources:
+  jobs:
+    neobanco_job:
+      name: neobanco-al-llegar-archivos
+      trigger:
+        pause_status: UNPAUSED
+        file_arrival:
+          url: /Volumes/${var.catalog}/bronze/landing/
+      tasks:
+        - task_key: pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.neobanco_pipeline.id}

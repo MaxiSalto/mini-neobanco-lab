@@ -1,0 +1,43 @@
+# CD: al mergear a main se despliega dev solo; prod espera la aprobación de un revisor (environment "prod").
+# La infraestructura NO se aplica desde acá: GitHub no llega a tu floci. En el banco este mismo paso hace
+# `tofu apply` contra la cuenta real, con un rol que solo el pipeline puede asumir (nadie aplica a mano en prod).
+name: deploy
+on:
+  push:
+    branches: [main]
+    paths: ["databricks/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-databricks # nunca dos deploys a la vez
+
+jobs:
+  dev:
+    if: vars.DATABRICKS_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: databricks/setup-cli@v1.29.0
+      - run: printf '[neobanco]\nhost = %s\ntoken = %s\n' "$H" "$T" > ~/.databrickscfg
+        env:
+          H: ${{ secrets.DATABRICKS_HOST }}
+          T: ${{ secrets.DATABRICKS_TOKEN }}
+      - run: databricks bundle deploy -t dev
+        working-directory: databricks
+
+  prod:
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: prod # en Settings > Environments tiene "Required reviewers": acá el workflow se frena hasta que aprobás
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: databricks/setup-cli@v1.29.0
+      - run: printf '[neobanco]\nhost = %s\ntoken = %s\n' "$H" "$T" > ~/.databrickscfg
+        env:
+          H: ${{ secrets.DATABRICKS_HOST }}
+          T: ${{ secrets.DATABRICKS_TOKEN }}
+      - run: databricks bundle deploy -t prod
+        working-directory: databricks

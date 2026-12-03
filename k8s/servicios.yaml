@@ -1,0 +1,151 @@
+# Fase 6: los 3 microservicios de producto corriendo en Kubernetes.
+# Lo que en Docker Compose era un "service", acá son 3 objetos:
+#   Deployment = qué imagen, cuántas copias (pods), con qué recursos y cómo saber si está sano
+#   Service    = una dirección fija que reparte el tráfico entre las copias
+#   HPA        = agrega o saca copias según el consumo de CPU
+# La base, Kafka, Secrets Manager, Grafana y COELSA/LINK siguen FUERA del cluster (como RDS, MSK y Datadog en AWS).
+apiVersion: v1
+kind: Namespace
+metadata: { name: neobanco }
+---
+# Configuración común (en Compose era el bloque x-otel). Los nombres (floci, otel-collector, rails-mock)
+# se resuelven porque el nodo del cluster está conectado a la red de Docker del lab (en AWS: la misma VPC).
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: comun, namespace: neobanco }
+data:
+  AWS_ENDPOINT_URL: http://floci:4566
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  OTEL_LOGS_EXPORTER: otlp
+  OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  OTEL_PYTHON_FASTAPI_EXCLUDED_URLS: "health"   # las probes llaman a /health cada pocos segundos: no son trazas útiles (y cuestan)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: transfers, namespace: neobanco }
+spec:
+  replicas: 2                                  # dos copias: si una muere, la otra sigue atendiendo
+  selector: { matchLabels: { app: transfers } }
+  template:
+    metadata: { labels: { app: transfers } }
+    spec:
+      containers:
+        - name: app
+          image: flujo-services:lab
+          imagePullPolicy: Never               # la imagen la carga "kind load"; en EKS vendría de ECR
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: comun } }]
+          env:
+            - { name: SERVICE, value: transfers }
+            - { name: OTEL_SERVICE_NAME, value: transfers-svc }
+            - { name: RAILS_URL, value: "http://rails-mock:8000" }
+            - name: POD
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            # service.instance.id = nombre del pod: en Grafana cada métrica y traza dice de qué copia vino
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "deployment.environment=lab,service.version=1.0.0,service.instance.id=$(POD),k8s.pod.name=$(POD)" }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }   # lo que se le RESERVA (con esto se planifica y se paga)
+            limits: { cpu: "1", memory: 384Mi }      # el máximo: si pasa la memoria, Kubernetes lo mata (OOMKilled)
+          startupProbe:                        # ¿terminó de arrancar? (lee el secreto, aplica el schema, conecta Kafka)
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:                      # ¿le mando tráfico? si falla, el Service lo saca de la lista
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+          livenessProbe:                       # ¿está colgado? si falla 3 veces, Kubernetes lo reinicia
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata: { name: transfers, namespace: neobanco }
+spec:
+  type: NodePort
+  selector: { app: transfers }                 # reparte entre todos los pods con esta etiqueta
+  ports: [{ port: 8000, targetPort: 8000, nodePort: 30001 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: transfers, namespace: neobanco }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: transfers }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:                                     # si el promedio de CPU pasa el 60 % de lo reservado, agrega copias
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cards, namespace: neobanco }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: cards } }
+  template:
+    metadata: { labels: { app: cards } }
+    spec:
+      containers:
+        - name: app
+          image: flujo-services:lab
+          imagePullPolicy: Never
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: comun } }]
+          env:
+            - { name: SERVICE, value: cards }
+            - { name: OTEL_SERVICE_NAME, value: cards-svc }
+            - name: POD
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "deployment.environment=lab,service.version=1.0.0,service.instance.id=$(POD),k8s.pod.name=$(POD)" }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 384Mi }
+          startupProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 2, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cards, namespace: neobanco }
+spec:
+  type: NodePort
+  selector: { app: cards }
+  ports: [{ port: 8000, targetPort: 8000, nodePort: 30002 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: credits, namespace: neobanco }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: credits } }
+  template:
+    metadata: { labels: { app: credits } }
+    spec:
+      containers:
+        - name: app
+          image: flujo-services:lab
+          imagePullPolicy: Never
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: comun } }]
+          env:
+            - { name: SERVICE, value: credits }
+            - { name: OTEL_SERVICE_NAME, value: credits-svc }
+            - name: POD
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "deployment.environment=lab,service.version=1.0.0,service.instance.id=$(POD),k8s.pod.name=$(POD)" }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 384Mi }
+          startupProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 2, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 8000 }, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: credits, namespace: neobanco }
+spec:
+  type: NodePort
+  selector: { app: credits }
+  ports: [{ port: 8000, targetPort: 8000, nodePort: 30003 }]

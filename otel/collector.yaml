@@ -1,0 +1,29 @@
+# OpenTelemetry Collector: el "pipeline" de la telemetría.
+# Recibe (receivers) -> procesa (processors) -> envía (exporters).
+# Cambiar de Grafana a Datadog = cambiar el exporter de abajo. Los servicios no se tocan.
+
+receivers:
+  otlp:                          # OTLP: el protocolo estándar de OpenTelemetry
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  batch: {}                      # agrupa antes de enviar (menos llamadas, menos costo)
+  resource:                      # etiquetas que se agregan a TODO lo que pasa por acá
+    attributes:
+      - { key: team, value: datos-lab, action: upsert }
+
+exporters:
+  otlp/grafana:                  # Grafana LGTM: Tempo (trazas), Prometheus (métricas), Loki (logs)
+    endpoint: lgtm:4317
+    tls: { insecure: true }
+  # Fase 5: descomentar y pasar DD_API_KEY para mandar lo mismo a Datadog.
+  # datadog:
+  #   api: { key: "${env:DD_API_KEY}", site: datadoghq.com }
+
+service:
+  pipelines:
+    traces:  { receivers: [otlp], processors: [resource, batch], exporters: [otlp/grafana] }
+    metrics: { receivers: [otlp], processors: [resource, batch], exporters: [otlp/grafana] }
+    logs:    { receivers: [otlp], processors: [resource, batch], exporters: [otlp/grafana] }

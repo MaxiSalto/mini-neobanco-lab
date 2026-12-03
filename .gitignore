@@ -1,0 +1,16 @@
+# entorno local
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# estado de OpenTofu: contiene contraseñas generadas (random_password). En el banco va a un backend remoto cifrado (S3 + lock)
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+# Databricks CLI
+.databricks/
+# varios
+*.zip
+*.log
+.env

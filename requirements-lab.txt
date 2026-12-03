@@ -1,0 +1,6 @@
+boto3==1.40.*
+psycopg[binary]==3.2.*
+duckdb==1.4.*
+pandas==2.3.*
+ipykernel==6.*
+databricks-sdk==0.*
