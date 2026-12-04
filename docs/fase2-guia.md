@@ -13,7 +13,7 @@ Cada servicio ── OTel (trazas, métricas, logs) ──► otel-collector ─
 ```
 - **Auto-instrumentación:** no escribimos código para trazar HTTP, SQL o Kafka. `opentelemetry-instrument` lo hace solo.
 - **Métricas de negocio:** sí las escribimos a mano (`transfers_total`, `card_consumptions_total`, `credit_applications_total`), porque OTel no sabe qué es "una transferencia rechazada".
-- **Collector:** [otel/collector.yaml](../otel/collector.yaml). El exporter de Datadog ya está ahí, comentado.
+- **Collector:** [otel/collector.yaml](../otel/collector.yaml). Para mandar a otro backend (Datadog, Elastic) se cambia el exporter; los servicios no se tocan.
 
 ---
 

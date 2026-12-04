@@ -60,7 +60,7 @@ Generador: [analytics/seed.py](analytics/seed.py).
 | 2 | Microservicios + COELSA/LINK simulados + Kafka + OpenTelemetry + Grafana | ✅ |
 | 3 | SLOs, alertas, circuit breaker, remediación autónoma (ticket + kill switch) | ✅ |
 | 4 | CDC + Kafka + lake en S3 + Athena + Redshift + cuestionario respondido | ✅ |
-| 5 | Datadog (con trial) | Pendiente (por ahora Grafana) |
+| 5 | Datadog | Pospuesta: Grafana cubre lo mismo y OTel permite cambiar sin tocar código |
 | 6 | Kubernetes con kind: pods, probes, autoscaling, rollback, consumo de recursos | ✅ |
 | 7 | Databricks (Free Edition): Auto Loader, AUTO CDC, Delta, Unity Catalog, Jobs, Genie | En curso: [guía](docs/fase7-guia.md) |
 | 8 | Banco real: multi-cuenta, SCPs, KMS, CloudTrail, mínimo privilegio, FinOps (patrones aws-samples) | [guía](docs/fase8-guia.md) |

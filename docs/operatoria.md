@@ -26,9 +26,9 @@ Regla de oro: **nadie toca producción a mano**. Todo cambio entra por un PR, se
 | **Postmortem** | Sin culpables: qué pasó, por qué, qué cambiamos | Un ADR o un PR que arregla la causa |
 
 ## Practicalo: tu primer cambio "de banco"
-1. `git switch -c feature/LAB-001-clasificacion-auditoria`
+1. `git switch -c feature/LAB-003-clasificacion-auditoria`
 2. Editá `infra/tofu/seguridad.tf`: cambiá el tag del bucket de auditoría a otro valor.
-3. `git commit -am "LAB-001: reclasificar logs de auditoría"` y `git push -u origin HEAD`
+3. `git commit -am "LAB-003: reclasificar logs de auditoría"` y `git push -u origin HEAD`
 4. `gh pr create --fill` → abrí el PR en GitHub y mirá el resumen del job **infra**: el `plan` tiene que decir
    `1 to change` y nada más. Si dice `destroy`, frená: eso es lo que se revisa en un banco.
 5. Mergeá (el ruleset no te deja si el CI falló). Después `.\lab.ps1 up` aplica en tu floci.

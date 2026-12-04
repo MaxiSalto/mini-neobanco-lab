@@ -101,7 +101,7 @@ Minuto 1: LINK se cae. Minuto 5: LINK vuelve. Mirá el dashboard mientras pasa:
 3. Se abrieron **dos tickets para un mismo incidente** (OPS-1 y OPS-2). En Datadog/Jira eso se resuelve **correlacionando** alertas. ¿Con qué criterio las agruparías?
 4. En el banco, ¿quién define el umbral del 20 %? ¿Con qué datos? (pista: el histórico de fallas por red, que es tu trabajo en la Fase 4).
 
-## Mapa a Datadog (Fase 5)
+## Mapa a Datadog (lo que usaría el banco)
 | Lab | Datadog |
 |---|---|
 | Regla de alerta en `alerting.yaml` | Monitor (metric / SLO burn rate) |

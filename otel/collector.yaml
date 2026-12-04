@@ -18,9 +18,6 @@ exporters:
   otlp/grafana:                  # Grafana LGTM: Tempo (trazas), Prometheus (métricas), Loki (logs)
     endpoint: lgtm:4317
     tls: { insecure: true }
-  # Fase 5: descomentar y pasar DD_API_KEY para mandar lo mismo a Datadog.
-  # datadog:
-  #   api: { key: "${env:DD_API_KEY}", site: datadoghq.com }
 
 service:
   pipelines:
