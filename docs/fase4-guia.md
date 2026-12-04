@@ -74,7 +74,7 @@ Abrí [analytics/02_lake_athena_redshift.py](../analytics/02_lake_athena_redshif
   ```sql
   COPY silver.transfers FROM 's3://lab-lake/silver/transfers/' IAM_ROLE 'arn:aws:iam::...:role/redshift-lake' FORMAT AS PARQUET;
   ```
-- **RDS de floci ignora el parameter group**: `lab.ps1` activa el WAL `logical` a mano. En RDS real alcanza con `rds.logical_replication = 1` y un reboot (está en [infra/tofu/main.tf](../infra/tofu/main.tf)).
+- **Permiso de replicación**: el WAL `logical` lo activa el parameter group (`rds.logical_replication = 1`, en [infra/tofu/main.tf](../infra/tofu/main.tf)), igual que en RDS. El usuario de Debezium además necesita `GRANT rds_replication`: lo hace `lab.ps1`; en el banco, el equipo de bases.
 - **Silver se recalcula entero en cada corrida** (full refresh). Con 10M/día eso no escala: en Databricks se usa `MERGE` incremental sobre Delta.
 
 ## Para pensar
